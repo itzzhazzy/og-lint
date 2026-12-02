@@ -93,7 +93,13 @@ export function auditHtml(html) {
   }
 
   if (tags['og:image'] && !/^https:\/\//i.test(tags['og:image'])) {
-    warnings.push('og:image should use an absolute https:// URL for Discord/Threads/X');
+    const base = tags['og:url'] || canonical;
+    if (base && /^https?:\/\//i.test(base) && tags['og:image'].startsWith('/')) {
+      const resolved = new URL(tags['og:image'], base).href;
+      warnings.push(`og:image is relative (${tags['og:image']}); use absolute URL such as ${resolved}`);
+    } else {
+      warnings.push('og:image should use an absolute https:// URL for Discord/Threads/X');
+    }
   }
 
   if (!tags['twitter:card']) {
@@ -118,6 +124,8 @@ export function auditHtml(html) {
 
   if (!canonical) {
     warnings.push('Missing <link rel="canonical">');
+  } else if (!/^https?:\/\//i.test(canonical)) {
+    warnings.push(`Canonical link should be an absolute URL (got: ${canonical})`);
   }
 
   const score = Math.max(0, Math.min(100, 100 - errors.length * 15 - warnings.length * 5));
