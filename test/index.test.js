@@ -92,3 +92,23 @@ test('extractJsonLd parses valid JSON-LD blocks and reports malformed JSON', () 
   assert.equal(broken.errors.length, 1);
   assert.match(broken.errors[0], /Invalid JSON-LD block/);
 });
+
+test('auditHtml suggests resolved absolute URL for relative og:image and warns on relative canonical', () => {
+  const html = `
+    <head>
+      <title>Test</title>
+      <link rel="canonical" href="/about" />
+      <meta name="theme-color" content="#112233" />
+      <meta property="og:title" content="Axilon" />
+      <meta property="og:description" content="Studio" />
+      <meta property="og:image" content="/og.jpg" />
+      <meta property="og:url" content="https://axilon.app/about" />
+      <meta property="og:type" content="website" />
+      <meta name="twitter:card" content="summary_large_image" />
+    </head>
+  `;
+  const report = auditHtml(html);
+  assert.equal(report.ok, true);
+  assert.ok(report.warnings.some((w) => w.includes('https://axilon.app/og.jpg')));
+  assert.ok(report.warnings.some((w) => w.includes('Canonical link should be an absolute URL')));
+});
