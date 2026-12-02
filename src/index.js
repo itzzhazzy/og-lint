@@ -120,8 +120,11 @@ export function auditHtml(html) {
     warnings.push('Missing <link rel="canonical">');
   }
 
+  const score = Math.max(0, Math.min(100, 100 - errors.length * 15 - warnings.length * 5));
+
   return {
     ok: errors.length === 0,
+    score,
     title,
     canonical,
     tags,

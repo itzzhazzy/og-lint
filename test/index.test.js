@@ -36,6 +36,7 @@ test('auditHtml passes on complete OpenGraph + Twitter + Discord metadata', () =
   `;
   const report = auditHtml(html);
   assert.equal(report.ok, true);
+  assert.equal(report.score, 100);
   assert.deepEqual(report.errors, []);
   assert.deepEqual(report.warnings, []);
 });
@@ -43,6 +44,7 @@ test('auditHtml passes on complete OpenGraph + Twitter + Discord metadata', () =
 test('auditHtml reports errors when required OG tags are missing', () => {
   const report = auditHtml('<head><title>Minimal</title></head>');
   assert.equal(report.ok, false);
+  assert.ok(report.score < 50);
   assert.ok(report.errors.some((e) => e.includes('og:title')));
   assert.ok(report.errors.some((e) => e.includes('og:image')));
 });

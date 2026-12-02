@@ -6,6 +6,7 @@ export interface ExtractedMeta {
 
 export interface AuditReport {
   ok: boolean;
+  score: number;
   title: string;
   canonical: string;
   tags: Record<string, string>;
