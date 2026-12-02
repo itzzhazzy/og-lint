@@ -3,12 +3,35 @@ const ATTR_RE = /([a-zA-Z_:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
 const TITLE_RE = /<title\b[^>]*>([\s\S]*?)<\/title>/i;
 const CANONICAL_RE = /<link\b[^>]*rel\s*=\s*(?:"canonical"|'canonical'|canonical)[^>]*>/i;
 
+const NAMED_ENTITIES = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+};
+
+export function decodeHtmlEntities(str) {
+  return str.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (full, entity) => {
+    if (entity.startsWith('#x') || entity.startsWith('#X')) {
+      const code = Number.parseInt(entity.slice(2), 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : full;
+    }
+    if (entity.startsWith('#')) {
+      const code = Number.parseInt(entity.slice(1), 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : full;
+    }
+    return NAMED_ENTITIES[entity.toLowerCase()] ?? full;
+  });
+}
+
 function parseAttributes(rawAttrs) {
   const attrs = {};
   for (const match of rawAttrs.matchAll(ATTR_RE)) {
     const key = match[1].toLowerCase();
     const val = match[2] ?? match[3] ?? match[4] ?? '';
-    attrs[key] = val.trim();
+    attrs[key] = decodeHtmlEntities(val.trim());
   }
   return attrs;
 }
@@ -24,7 +47,7 @@ export function extractMeta(html) {
   }
 
   const titleMatch = html.match(TITLE_RE);
-  const title = titleMatch ? titleMatch[1].trim() : '';
+  const title = titleMatch ? decodeHtmlEntities(titleMatch[1].trim()) : '';
 
   const canonicalMatch = html.match(CANONICAL_RE);
   const canonical = canonicalMatch ? parseAttributes(canonicalMatch[0]).href || '' : '';
