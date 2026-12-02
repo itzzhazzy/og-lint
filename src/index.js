@@ -1,3 +1,6 @@
+import { readdir, readFile } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+
 const META_TAG_RE = /<meta\b([^>]*?)\/?>/gi;
 const ATTR_RE = /([a-zA-Z_:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
 const TITLE_RE = /<title\b[^>]*>([\s\S]*?)<\/title>/i;
@@ -139,5 +142,57 @@ export function auditHtml(html) {
     jsonLd: jsonLd.items,
     errors,
     warnings,
+  };
+}
+
+const SKIP_DIRS = new Set(['node_modules', '.git', '.next', 'dist']);
+
+export async function collectHtmlFiles(dirPath) {
+  const files = [];
+
+  async function walk(currentDir) {
+    const entries = await readdir(currentDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        if (!SKIP_DIRS.has(entry.name)) {
+          await walk(join(currentDir, entry.name));
+        }
+      } else if (entry.isFile() && /\.html?$/i.test(entry.name)) {
+        files.push(join(currentDir, entry.name));
+      }
+    }
+  }
+
+  await walk(dirPath);
+  return files.sort();
+}
+
+export async function auditDirectory(dirPath) {
+  const files = await collectHtmlFiles(dirPath);
+  const results = [];
+
+  for (const filePath of files) {
+    const html = await readFile(filePath, 'utf8');
+    const report = auditHtml(html);
+    results.push({
+      file: relative(dirPath, filePath) || filePath,
+      ...report,
+    });
+  }
+
+  const passed = results.filter((r) => r.ok).length;
+  const failed = results.length - passed;
+  const averageScore = results.length
+    ? Math.round(results.reduce((sum, r) => sum + r.score, 0) / results.length)
+    : 100;
+
+  return {
+    ok: failed === 0,
+    directory: dirPath,
+    total: results.length,
+    passed,
+    failed,
+    averageScore,
+    results,
   };
 }
