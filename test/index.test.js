@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { auditHtml, extractMeta } from '../src/index.js';
+
+test('extractMeta parses property, name, title, and canonical regardless of attribute order', () => {
+  const html = `
+    <html>
+      <head>
+        <title>Axilon Studio</title>
+        <link rel="canonical" href="https://axilon.app/" />
+        <meta content="Axilon" property="og:title" />
+        <meta name="twitter:card" content="summary_large_image" />
+      </head>
+    </html>
+  `;
+  const meta = extractMeta(html);
+  assert.equal(meta.title, 'Axilon Studio');
+  assert.equal(meta.canonical, 'https://axilon.app/');
+  assert.equal(meta.tags['og:title'], 'Axilon');
+  assert.equal(meta.tags['twitter:card'], 'summary_large_image');
+});
+
+test('auditHtml passes on complete OpenGraph + Twitter + Discord metadata', () => {
+  const html = `
+    <head>
+      <title>Axilon</title>
+      <link rel="canonical" href="https://axilon.app/" />
+      <meta name="theme-color" content="#0f172a" />
+      <meta property="og:title" content="Axilon" />
+      <meta property="og:description" content="Design engineering studio" />
+      <meta property="og:image" content="https://axilon.app/og.jpg" />
+      <meta property="og:url" content="https://axilon.app/" />
+      <meta property="og:type" content="website" />
+      <meta name="twitter:card" content="summary_large_image" />
+    </head>
+  `;
+  const report = auditHtml(html);
+  assert.equal(report.ok, true);
+  assert.deepEqual(report.errors, []);
+  assert.deepEqual(report.warnings, []);
+});
+
+test('auditHtml reports errors when required OG tags are missing', () => {
+  const report = auditHtml('<head><title>Minimal</title></head>');
+  assert.equal(report.ok, false);
+  assert.ok(report.errors.some((e) => e.includes('og:title')));
+  assert.ok(report.errors.some((e) => e.includes('og:image')));
+});
