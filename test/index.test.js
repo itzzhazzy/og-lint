@@ -58,3 +58,23 @@ test('extractMeta decodes named and numeric HTML entities in titles and attribut
   assert.equal(meta.title, 'Hassan & Axilon — Studio');
   assert.equal(meta.tags['og:title'], 'Design "Engineering" & Code');
 });
+
+test('auditHtml warns on invalid twitter:card and non-hex theme-color', () => {
+  const html = `
+    <head>
+      <title>Test</title>
+      <link rel="canonical" href="https://axilon.app/" />
+      <meta name="theme-color" content="blue" />
+      <meta property="og:title" content="Axilon" />
+      <meta property="og:description" content="Studio" />
+      <meta property="og:image" content="https://axilon.app/og.jpg" />
+      <meta property="og:url" content="https://axilon.app/" />
+      <meta property="og:type" content="website" />
+      <meta name="twitter:card" content="invalid_card" />
+    </head>
+  `;
+  const report = auditHtml(html);
+  assert.equal(report.ok, true);
+  assert.ok(report.warnings.some((w) => w.includes('Unrecognized twitter:card')));
+  assert.ok(report.warnings.some((w) => w.includes('theme-color should be a hex color')));
+});
