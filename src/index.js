@@ -81,6 +81,8 @@ export function auditHtml(html) {
 
   if (!tags['twitter:card']) {
     warnings.push('Missing twitter:card (recommended: summary_large_image)');
+  } else if (!['summary', 'summary_large_image', 'app', 'player'].includes(tags['twitter:card'])) {
+    warnings.push(`Unrecognized twitter:card value: ${tags['twitter:card']}`);
   }
 
   if (!tags['twitter:image'] && !tags['og:image']) {
@@ -89,6 +91,8 @@ export function auditHtml(html) {
 
   if (!tags['theme-color']) {
     warnings.push('Missing theme-color meta tag (used by Discord embeds)');
+  } else if (!/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(tags['theme-color'])) {
+    warnings.push(`theme-color should be a hex color (got: ${tags['theme-color']})`);
   }
 
   if (!title) {
