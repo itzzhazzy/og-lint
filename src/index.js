@@ -1,0 +1,87 @@
+const META_TAG_RE = /<meta\b([^>]*?)\/?>/gi;
+const ATTR_RE = /([a-zA-Z_:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
+const TITLE_RE = /<title\b[^>]*>([\s\S]*?)<\/title>/i;
+const CANONICAL_RE = /<link\b[^>]*rel\s*=\s*(?:"canonical"|'canonical'|canonical)[^>]*>/i;
+
+function parseAttributes(rawAttrs) {
+  const attrs = {};
+  for (const match of rawAttrs.matchAll(ATTR_RE)) {
+    const key = match[1].toLowerCase();
+    const val = match[2] ?? match[3] ?? match[4] ?? '';
+    attrs[key] = val.trim();
+  }
+  return attrs;
+}
+
+export function extractMeta(html) {
+  const tags = {};
+  for (const match of html.matchAll(META_TAG_RE)) {
+    const attrs = parseAttributes(match[1]);
+    const key = (attrs.property || attrs.name || '').toLowerCase();
+    if (key && attrs.content !== undefined) {
+      tags[key] = attrs.content;
+    }
+  }
+
+  const titleMatch = html.match(TITLE_RE);
+  const title = titleMatch ? titleMatch[1].trim() : '';
+
+  const canonicalMatch = html.match(CANONICAL_RE);
+  const canonical = canonicalMatch ? parseAttributes(canonicalMatch[0]).href || '' : '';
+
+  return { title, canonical, tags };
+}
+
+export function auditHtml(html) {
+  const { title, canonical, tags } = extractMeta(html);
+  const errors = [];
+  const warnings = [];
+
+  const requiredOg = ['og:title', 'og:description', 'og:image', 'og:url', 'og:type'];
+  for (const key of requiredOg) {
+    if (!tags[key]) {
+      errors.push(`Missing required OpenGraph tag: ${key}`);
+    }
+  }
+
+  if (tags['og:title'] && tags['og:title'].length > 70) {
+    warnings.push(`og:title is ${tags['og:title'].length} chars (recommended <= 70)`);
+  }
+
+  if (tags['og:description'] && tags['og:description'].length > 200) {
+    warnings.push(`og:description is ${tags['og:description'].length} chars (recommended <= 200)`);
+  }
+
+  if (tags['og:image'] && !/^https:\/\//i.test(tags['og:image'])) {
+    warnings.push('og:image should use an absolute https:// URL for Discord/Threads/X');
+  }
+
+  if (!tags['twitter:card']) {
+    warnings.push('Missing twitter:card (recommended: summary_large_image)');
+  }
+
+  if (!tags['twitter:image'] && !tags['og:image']) {
+    errors.push('Missing both twitter:image and og:image');
+  }
+
+  if (!tags['theme-color']) {
+    warnings.push('Missing theme-color meta tag (used by Discord embeds)');
+  }
+
+  if (!title) {
+    errors.push('Missing <title> element');
+  }
+
+  if (!canonical) {
+    warnings.push('Missing <link rel="canonical">');
+  }
+
+  return {
+    ok: errors.length === 0,
+    title,
+    canonical,
+    tags,
+    errors,
+    warnings,
+  };
+}
