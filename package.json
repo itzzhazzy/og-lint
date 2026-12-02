@@ -4,6 +4,13 @@
   "description": "Zero-dependency CLI and library to audit OpenGraph, Twitter/X, Discord, and Threads meta tags.",
   "type": "module",
   "main": "./src/index.js",
+  "types": "./types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./src/index.js"
+    }
+  },
   "bin": {
     "og-lint": "./bin/og-lint.js"
   },
