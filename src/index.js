@@ -2,6 +2,7 @@ const META_TAG_RE = /<meta\b([^>]*?)\/?>/gi;
 const ATTR_RE = /([a-zA-Z_:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
 const TITLE_RE = /<title\b[^>]*>([\s\S]*?)<\/title>/i;
 const CANONICAL_RE = /<link\b[^>]*rel\s*=\s*(?:"canonical"|'canonical'|canonical)[^>]*>/i;
+const JSON_LD_RE = /<script\b[^>]*type\s*=\s*(?:"application\/ld\+json"|'application\/ld\+json'|application\/ld\+json)[^>]*>([\s\S]*?)<\/script>/gi;
 
 const NAMED_ENTITIES = {
   amp: '&',
@@ -55,9 +56,25 @@ export function extractMeta(html) {
   return { title, canonical, tags };
 }
 
+export function extractJsonLd(html) {
+  const items = [];
+  const errors = [];
+  for (const match of html.matchAll(JSON_LD_RE)) {
+    const raw = match[1].trim();
+    if (!raw) continue;
+    try {
+      items.push(JSON.parse(raw));
+    } catch (err) {
+      errors.push(`Invalid JSON-LD block: ${err.message}`);
+    }
+  }
+  return { items, errors };
+}
+
 export function auditHtml(html) {
   const { title, canonical, tags } = extractMeta(html);
-  const errors = [];
+  const jsonLd = extractJsonLd(html);
+  const errors = [...jsonLd.errors];
   const warnings = [];
 
   const requiredOg = ['og:title', 'og:description', 'og:image', 'og:url', 'og:type'];
@@ -108,6 +125,7 @@ export function auditHtml(html) {
     title,
     canonical,
     tags,
+    jsonLd: jsonLd.items,
     errors,
     warnings,
   };

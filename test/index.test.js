@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { auditHtml, extractMeta } from '../src/index.js';
+import { auditHtml, extractJsonLd, extractMeta } from '../src/index.js';
 
 test('extractMeta parses property, name, title, and canonical regardless of attribute order', () => {
   const html = `
@@ -77,4 +77,16 @@ test('auditHtml warns on invalid twitter:card and non-hex theme-color', () => {
   assert.equal(report.ok, true);
   assert.ok(report.warnings.some((w) => w.includes('Unrecognized twitter:card')));
   assert.ok(report.warnings.some((w) => w.includes('theme-color should be a hex color')));
+});
+
+test('extractJsonLd parses valid JSON-LD blocks and reports malformed JSON', () => {
+  const validHtml = '<script type="application/ld+json">{"@type":"WebSite","name":"Axilon"}</script>';
+  const valid = extractJsonLd(validHtml);
+  assert.equal(valid.errors.length, 0);
+  assert.equal(valid.items[0].name, 'Axilon');
+
+  const brokenHtml = '<script type="application/ld+json">{bad json}</script>';
+  const broken = extractJsonLd(brokenHtml);
+  assert.equal(broken.errors.length, 1);
+  assert.match(broken.errors[0], /Invalid JSON-LD block/);
 });
