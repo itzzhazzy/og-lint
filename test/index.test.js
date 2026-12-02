@@ -46,3 +46,15 @@ test('auditHtml reports errors when required OG tags are missing', () => {
   assert.ok(report.errors.some((e) => e.includes('og:title')));
   assert.ok(report.errors.some((e) => e.includes('og:image')));
 });
+
+test('extractMeta decodes named and numeric HTML entities in titles and attributes', () => {
+  const html = `
+    <head>
+      <title>Hassan &amp; Axilon &#8212; Studio</title>
+      <meta property="og:title" content="Design &quot;Engineering&quot; &#x26; Code" />
+    </head>
+  `;
+  const meta = extractMeta(html);
+  assert.equal(meta.title, 'Hassan & Axilon — Studio');
+  assert.equal(meta.tags['og:title'], 'Design "Engineering" & Code');
+});
