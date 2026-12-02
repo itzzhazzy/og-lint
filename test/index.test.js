@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { auditHtml, extractJsonLd, extractMeta } from '../src/index.js';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { auditDirectory, auditHtml, extractJsonLd, extractMeta } from '../src/index.js';
 
 test('extractMeta parses property, name, title, and canonical regardless of attribute order', () => {
   const html = `
@@ -111,4 +114,35 @@ test('auditHtml suggests resolved absolute URL for relative og:image and warns o
   assert.equal(report.ok, true);
   assert.ok(report.warnings.some((w) => w.includes('https://axilon.app/og.jpg')));
   assert.ok(report.warnings.some((w) => w.includes('Canonical link should be an absolute URL')));
+});
+
+test('auditDirectory recursively audits HTML files and skips node_modules', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'og-lint-dir-'));
+  try {
+    await mkdir(join(dir, 'nested'), { recursive: true });
+    await mkdir(join(dir, 'node_modules', 'pkg'), { recursive: true });
+    await writeFile(
+      join(dir, 'index.html'),
+      `<head>
+        <title>Home</title>
+        <meta property="og:title" content="Home" />
+        <meta property="og:description" content="Desc" />
+        <meta property="og:image" content="https://axilon.app/og.jpg" />
+        <meta property="og:url" content="https://axilon.app/" />
+        <meta property="og:type" content="website" />
+      </head>`,
+      'utf8',
+    );
+    await writeFile(join(dir, 'nested', 'bad.htm'), '<head><title>Bad</title></head>', 'utf8');
+    await writeFile(join(dir, 'node_modules', 'pkg', 'ignored.html'), '<head></head>', 'utf8');
+
+    const batch = await auditDirectory(dir);
+    assert.equal(batch.total, 2);
+    assert.equal(batch.passed, 1);
+    assert.equal(batch.failed, 1);
+    assert.equal(batch.ok, false);
+    assert.ok(batch.averageScore > 0 && batch.averageScore < 100);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

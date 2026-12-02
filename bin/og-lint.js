@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { readFile } from 'node:fs/promises';
-import { auditHtml } from '../src/index.js';
+import { readFile, stat } from 'node:fs/promises';
+import { auditDirectory, auditHtml } from '../src/index.js';
 
 function parseArgs(argv) {
   let json = false;
@@ -26,19 +26,16 @@ function parseArgs(argv) {
   return { json, strict, markdown, timeoutMs, target };
 }
 
-async function loadInput(target, timeoutMs) {
-  if (/^https?:\/\//i.test(target)) {
-    const res = await fetch(target, {
-      signal: AbortSignal.timeout(timeoutMs),
-      redirect: 'follow',
-      headers: { 'user-agent': 'og-lint/1.0 (+https://github.com/itzzhazzy/og-lint)' },
-    });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status} fetching ${target}`);
-    }
-    return res.text();
+async function fetchUrl(target, timeoutMs) {
+  const res = await fetch(target, {
+    signal: AbortSignal.timeout(timeoutMs),
+    redirect: 'follow',
+    headers: { 'user-agent': 'og-lint/1.0 (+https://github.com/itzzhazzy/og-lint)' },
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} fetching ${target}`);
   }
-  return readFile(target, 'utf8');
+  return res.text();
 }
 
 function formatMarkdown(target, report) {
@@ -59,15 +56,61 @@ function formatMarkdown(target, report) {
   return lines.join('\n');
 }
 
+function formatBatchMarkdown(batch) {
+  const lines = [
+    `## OG Lint Directory Report: \`${batch.directory}\``,
+    '',
+    `- **Files:** ${batch.total} (${batch.passed} passed, ${batch.failed} failed)`,
+    `- **Average Score:** ${batch.averageScore}/100`,
+    '',
+    '| File | Score | Errors | Warnings |',
+    '|---|---:|---:|---:|',
+    ...batch.results.map(
+      (r) => `| \`${r.file}\` | ${r.score}/100 | ${r.errors.length} | ${r.warnings.length} |`,
+    ),
+  ];
+  return lines.join('\n');
+}
+
+function printBatchText(batch) {
+  console.log(
+    `Directory Audit: ${batch.directory} (${batch.passed}/${batch.total} passed, avg score: ${batch.averageScore}/100)`,
+  );
+  for (const r of batch.results) {
+    console.log(`\n- ${r.file} (Score: ${r.score}/100, Errors: ${r.errors.length}, Warnings: ${r.warnings.length})`);
+    for (const err of r.errors) console.log(`    [error] ${err}`);
+    for (const warn of r.warnings) console.log(`    [warn]  ${warn}`);
+  }
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (!opts.target) {
-    console.error('Usage: og-lint <url-or-html-file> [--json] [--markdown] [--strict] [--timeout <ms>]');
+    console.error('Usage: og-lint <url-or-html-file-or-dir> [--json] [--markdown] [--strict] [--timeout <ms>]');
     process.exit(2);
   }
 
   try {
-    const html = await loadInput(opts.target, opts.timeoutMs);
+    if (!/^https?:\/\//i.test(opts.target)) {
+      const info = await stat(opts.target);
+      if (info.isDirectory()) {
+        const batch = await auditDirectory(opts.target);
+        if (opts.json) {
+          console.log(JSON.stringify(batch, null, 2));
+        } else if (opts.markdown) {
+          console.log(formatBatchMarkdown(batch));
+        } else {
+          printBatchText(batch);
+        }
+        const passed =
+          batch.ok && (!opts.strict || batch.results.every((r) => r.warnings.length === 0));
+        process.exit(passed ? 0 : 1);
+      }
+    }
+
+    const html = /^https?:\/\//i.test(opts.target)
+      ? await fetchUrl(opts.target, opts.timeoutMs)
+      : await readFile(opts.target, 'utf8');
     const report = auditHtml(html);
 
     if (opts.json) {
