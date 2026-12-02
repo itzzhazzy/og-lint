@@ -1,30 +1,40 @@
 # og-lint
 
-Zero-dependency Node.js CLI and library for validating OpenGraph, Twitter/X, Discord, and Threads meta tags from local HTML files or live URLs.
+Zero-dependency Node.js CLI and library for validating OpenGraph, Twitter/X, Discord, Threads, and JSON-LD metadata from local HTML files or live URLs.
 
 ## Features
 
 - Zero runtime dependencies (Node.js >= 20)
-- Audits `og:title`, `og:description`, `og:image`, `og:url`, `og:type`
-- Checks Twitter/X card tags (`twitter:card`, `twitter:title`, `twitter:description`, `twitter:image`)
-- Checks Discord/theme color (`theme-color`) and canonical URLs
-- Supports both local `.html` files and remote `http(s)://` URLs
-- JSON and human-readable CLI output with non-zero exit codes on errors
+- TypeScript declarations included (`types/index.d.ts`)
+- Audits required OpenGraph tags (`og:title`, `og:description`, `og:image`, `og:url`, `og:type`)
+- Validates Twitter/X card types (`summary`, `summary_large_image`, `app`, `player`)
+- Checks Discord `theme-color` hex formatting and absolute HTTPS `og:image` URLs
+- Extracts and validates `<script type="application/ld+json">` structured data blocks
+- Decodes named and numeric HTML entities in titles and attributes
+- Computes a 0–100 audit score and supports `--json`, `--markdown`, `--strict`, and `--timeout <ms>`
 
-## Usage
+## CLI Usage
 
 ```bash
 npx og-lint https://example.com
 npx og-lint ./dist/index.html --json
+npx og-lint https://example.com --markdown --strict
+npx og-lint https://example.com --timeout 5000
 ```
+
+### Exit Codes
+
+- `0` — No errors (and no warnings when `--strict` is set)
+- `1` — One or more audit errors (or warnings under `--strict`)
+- `2` — Invalid arguments or network/file read failure
 
 ## Programmatic API
 
 ```js
-import { auditHtml } from 'og-lint';
+import { auditHtml, extractJsonLd, extractMeta } from 'og-lint';
 
 const report = auditHtml('<head><title>Demo</title></head>');
-console.log(report.errors, report.warnings);
+console.log(report.score, report.errors, report.warnings, report.jsonLd);
 ```
 
 ## License
